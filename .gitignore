@@ -1,0 +1,14 @@
+# Ignorar el editor de código portable
+Visual_Estudio_Code_Portable/
+
+# Ignorar el modelo de IA por ser muy pesado (Límite de GitHub)
+best.pt
+
+# Ignorar placas de rayos X y carpetas de la bóveda
+*.dcm
+dicom_in/
+pacs_storage/
+*.err
+
+# Ignorar la base de datos (opcional, pero recomendado)
+*.db

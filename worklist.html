@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perfil Radiólogo - RIS Contingencia</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f9;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1300px; /* Lo ensanché un poco para que entren todas las columnas */
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #0056b3;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        h2 {
+            color: #333;
+            margin: 0;
+        }
+        
+        /* Controles superiores */
+        .controles {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+        
+        /* Pestañas RIS */
+        .tabs {
+            display: flex;
+            gap: 10px;
+        }
+        .tab-btn {
+            background-color: #e9ecef;
+            color: #495057;
+            border: 1px solid #ced4da;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: 0.3s;
+        }
+        .tab-btn.active {
+            background-color: #0056b3;
+            color: white;
+            border-color: #0056b3;
+        }
+
+        .btn-actualizar {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .btn-actualizar:hover { background-color: #218838; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f8f9fa;
+            color: #555;
+            font-size: 12px;
+        }
+        td {
+            font-size: 14px;
+            color: #333;
+        }
+        
+        /* Etiquetas de Prioridad */
+        .badge {
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-weight: bold;
+            font-size: 12px;
+            display: inline-block;
+        }
+        .critica { background-color: #d32f2f; color: white; border: 1px solid #b71c1c; }
+        .alta { background-color: #ff9800; color: #212121; border: 1px solid #f57c00; }
+        .normal { background-color: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+        
+        /* Botones de Acción en Tabla */
+        .acciones-celda {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-visor {
+            background-color: #0d6efd;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 13px;
+        }
+        .btn-visor:hover { background-color: #0b5ed7; }
+
+        .btn-finalizar {
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .btn-finalizar:hover { background-color: #5a6268; }
+        
+        /* Textos IA */
+        .confianza-critica { color: #d32f2f; font-weight: bold; }
+        .confianza-alta { color: #ff9800; font-weight: bold; }
+
+        /* --- Estilos para el Modal del Informe --- */
+        .modal-overlay {
+            display: none; /* Oculto por defecto */
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content {
+            background: white; padding: 20px; border-radius: 8px; width: 600px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .modal-content h3 { margin-top: 0; color: #0056b3; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+        .modal-content textarea {
+            width: 100%; height: 150px; padding: 10px; margin-top: 10px;
+            border: 1px solid #ccc; border-radius: 4px; font-family: inherit; resize: vertical; box-sizing: border-box;
+        }
+        .modal-actions { margin-top: 15px; display: flex; justify-content: flex-end; gap: 10px; }
+        .btn-guardar { background-color: #28a745; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; }
+        .btn-cancelar { background-color: #dc3545; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>[Perfil Médico] - RIS Worklist</h2>
+    </div>
+
+    <div class="controles">
+        <div class="tabs">
+            <button id="tab-pendientes" class="tab-btn active" onclick="cambiarBandeja('PENDIENTE')">Bandeja Pendientes</button>
+            <button id="tab-finalizados" class="tab-btn" onclick="cambiarBandeja('FINALIZADO')">Historial (Finalizados)</button>
+        </div>
+        <button class="btn-actualizar" onclick="cargarPacientes()">Actualizar Lista</button>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ESTADO / PRIORIDAD</th>
+                <th>NOMBRE PACIENTE</th>
+                <th>ID PACIENTE</th>
+                <th>SEXO</th>
+                <th>FECHA NAC.</th>
+                <th>FECHA ESTUDIO</th>
+                <th>MODALIDAD</th>
+                <th>DESCRIPCIÓN</th>
+                <th>CONFIANZA IA</th>
+                <th>HALLAZGOS</th>
+                <th>ACCIÓN</th>
+            </tr>
+        </thead>
+        <tbody id="tabla-pacientes">
+            <tr><td colspan="11" style="text-align: center; color: #888;">Cargando estudios...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div id="modal-informe" class="modal-overlay">
+    <div class="modal-content">
+        <h3>Redactar Informe - Paciente: <span id="modal-paciente-id"></span></h3>
+        <p style="font-size: 12px; color: #666;">Escriba el diagnóstico o hallazgos radiológicos a continuación. Este documento será anexado al historial del PACS.</p>
+        <textarea id="texto-informe" placeholder="Ej. Se observan opacidades a nivel del lóbulo inferior derecho, hallazgos compatibles con neumonía..."></textarea>
+        <div class="modal-actions">
+            <button class="btn-cancelar" onclick="cerrarModal()">Cancelar</button>
+            <button class="btn-guardar" onclick="guardarInforme()">Guardar Informe</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Variable global para controlar qué bandeja estamos viendo
+    let bandejaActual = 'PENDIENTE';
+    // Variable global para saber qué estudio estamos editando
+    let idEstudioActual = null;
+
+    function cambiarBandeja(nuevaBandeja) {
+        bandejaActual = nuevaBandeja;
+        
+        // Cambiar el color visual de las pestañas
+        document.getElementById('tab-pendientes').classList.remove('active');
+        document.getElementById('tab-finalizados').classList.remove('active');
+        
+        if(nuevaBandeja === 'PENDIENTE') {
+            document.getElementById('tab-pendientes').classList.add('active');
+        } else {
+            document.getElementById('tab-finalizados').classList.add('active');
+        }
+        
+        cargarPacientes();
+    }
+
+    // Funciones del Modal de Redacción
+    function abrirRedaccionInforme(id_db, patient_id) {
+        idEstudioActual = id_db;
+        document.getElementById('modal-paciente-id').innerText = patient_id;
+        document.getElementById('texto-informe').value = ''; 
+        document.getElementById('modal-informe').style.display = 'flex'; 
+    }
+
+    function cerrarModal() {
+        document.getElementById('modal-informe').style.display = 'none'; 
+    }
+
+    async function guardarInforme() {
+        const texto = document.getElementById('texto-informe').value;
+        if (!texto.trim()) {
+            alert("El informe no puede estar vacío.");
+            return;
+        }
+
+        try {
+            const respuesta = await fetch(`http://localhost:8000/api/guardar_informe/${idEstudioActual}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ texto: texto })
+            });
+            const data = await respuesta.json();
+
+            if (data.estado === 'exito') {
+                alert("✅ " + data.mensaje);
+                cerrarModal();
+            } else {
+                alert("Error: " + data.mensaje);
+            }
+        } catch (error) {
+            alert("Error de conexión al guardar el informe.");
+            console.error(error);
+        }
+    }
+
+    // Petición POST al backend para cambiar el estado de la placa
+    async function finalizarEstudio(id_db, patient_id) {
+        const confirmar = confirm(`¿Confirmas que la placa del paciente ${patient_id} ha sido informada y deseas finalizarla?`);
+        if (!confirmar) return;
+
+        try {
+            const respuesta = await fetch(`http://localhost:8000/api/finalizar_estudio/${id_db}`, {
+                method: 'POST'
+            });
+            const data = await respuesta.json();
+
+            if (data.estado === 'exito') {
+                cargarPacientes(); 
+            } else {
+                alert("Error al finalizar: " + data.mensaje);
+            }
+        } catch (error) {
+            alert("Error de conexión con el servidor al intentar finalizar el estudio.");
+            console.error(error);
+        }
+    }
+
+    async function cargarPacientes() {
+        const tbody = document.getElementById('tabla-pacientes');
+        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">Cargando datos desde el servidor...</td></tr>';
+
+        try {
+            const respuesta = await fetch(`http://localhost:8000/obtener_worklist?estado=${bandejaActual}`);
+            const data = await respuesta.json();
+
+            if (data.estado === 'exito' && data.pacientes.length > 0) {
+                tbody.innerHTML = ''; 
+                
+                data.pacientes.forEach(pac => {
+                    let claseBadge = 'normal';
+                    if (pac.prioridad === 'ALTA') claseBadge = 'critica'; 
+                    else if (pac.prioridad === 'MODERADA') claseBadge = 'alta'; 
+
+                    let textoConfianza = '< 5.0%';
+                    if (claseBadge === 'critica') {
+                        textoConfianza = `<span class="confianza-critica">${pac.confianza_ia}%</span>`;
+                    } else if (claseBadge === 'alta') {
+                        textoConfianza = `<span class="confianza-alta">${pac.confianza_ia}%</span>`;
+                    }
+                    
+                    let textoHallazgos = pac.bounding_boxes > 0 ? `${pac.bounding_boxes} opacidades detectadas` : 'Sin hallazgos';
+
+                    // Lógica de botones exclusiva para el Radiólogo
+                    let botones = `<a href="visor.html?id=${pac.id_db}" class="btn-visor" target="_blank">Abrir Visor</a>`;
+                    
+                    if (bandejaActual === 'PENDIENTE') {
+                        botones += `<button style="background-color: #17a2b8; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-left: 5px;" onclick="abrirRedaccionInforme(${pac.id_db}, '${pac.patient_id}')">Redactar Informe</button>`;
+                        botones += `<button class="btn-finalizar" style="margin-left: 5px;" onclick="finalizarEstudio(${pac.id_db}, '${pac.patient_id}')">Firmar</button>`;
+                    }
+
+                    // --- ESTRUCTURA ACTUALIZADA PARA MOSTRAR LAS 11 COLUMNAS ---
+                    const fila = `
+                        <tr>
+                            <td><span class="badge ${claseBadge}">● ${pac.prioridad}</span></td>
+                            <td style="font-weight: bold;">${pac.nombre_paciente || '---'}</td>
+                            <td>${pac.patient_id}</td>
+                            <td>${pac.sexo_paciente || '-'}</td>
+                            <td>${pac.fecha_nacimiento || '---'}</td>
+                            <td>${pac.fecha_estudio}</td>
+                            <td>${pac.modalidad}</td>
+                            <td style="font-size: 12px; color: #555;">${pac.descripcion_estudio || '---'}</td>
+                            <td>${textoConfianza}</td>
+                            <td>${textoHallazgos}</td>
+                            <td class="acciones-celda">${botones}</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += fila;
+                });
+            } else {
+                tbody.innerHTML = `<tr><td colspan="11" style="text-align: center;">No hay estudios en la bandeja de ${bandejaActual}.</td></tr>`;
+            }
+        } catch (error) {
+            console.error("Error de conexión:", error);
+            tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; color: red;">Error al conectar con el servidor. Verifica que el backend esté encendido.</td></tr>';
+        }
+    }
+
+    window.onload = cargarPacientes;
+</script>
+
+</body>
+</html>

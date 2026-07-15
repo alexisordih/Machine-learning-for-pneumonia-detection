@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visor DICOM Clínico - IA Contingencia</title>
+    <style>
+        body { background-color: #000; color: #fff; font-family: sans-serif; margin: 0; padding: 0; height: 100vh; overflow: hidden; }
+        .header { background-color: #1a1a1a; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; font-size: 14px; }
+        
+        .btn-toggle { background-color: #333; color: white; border: 1px solid #555; padding: 4px 10px; border-radius: 4px; cursor: pointer; display: none; }
+        .btn-toggle:hover { background-color: #444; }
+        
+        .btn-tool { background-color: #444; color: white; border: 1px solid #666; padding: 4px 10px; border-radius: 4px; cursor: pointer; margin-left: 5px; }
+        .btn-tool:hover { background-color: #555; }
+
+        .btn-reset { background-color: #0dcaf0; color: black; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; margin-left: 10px; font-weight: bold; }
+        .btn-reset:hover { background-color: #0b9cb9; }
+
+        #dicomWrapper { flex: 1; position: relative; width: 100%; height: 100%; }
+        #dicomImage { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+        .overlay-text { position: absolute; color: #ffeb3b; font-size: 14px; pointer-events: none; z-index: 10; text-shadow: 1px 1px 2px black; }
+        #top-left { top: 10px; left: 10px; }
+        #bottom-left { bottom: 10px; left: 10px; }
+        
+        .instrucciones { color: #888; font-size: 12px; margin-left: 15px; }
+    </style>
+    <script src="js/cornerstone.min.js"></script>
+    <script src="js/dicomParser.min.js"></script>
+    <script src="js/cornerstoneMath.min.js"></script>
+    <script src="js/cornerstoneWADOImageLoader.bundle.min.js"></script>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <span>Registro ID: </span><strong id="ui-paciente">Cargando...</strong>
+            <span class="instrucciones">[Clic Izq: Brillo/Contraste | Clic Der: Arrastrar | Rueda: Zoom]</span>
+        </div>
+        <div>
+            <span>Hallazgos IA: </span><strong id="ui-hallazgos">Calculando...</strong>
+            <button id="btnToggleCajas" class="btn-toggle">Ocultar IA</button>
+            <button id="btnInvertir" class="btn-tool">Negativo</button>
+            <button id="btnReset" class="btn-reset">Restablecer</button>
+        </div>
+    </div>
+    <div id="dicomWrapper">
+        <div id="dicomImage" oncontextmenu="return false"></div>
+        <div id="top-left" class="overlay-text"></div>
+        <div id="bottom-left" class="overlay-text"></div>
+    </div>
+
+    <script>
+        // EL CAMBIO PRINCIPAL: Ahora capturamos 'id' de la URL en lugar de 'paciente'
+        const id_db = new URLSearchParams(window.location.search).get('id');
+        document.getElementById('ui-paciente').innerText = id_db ? `Estudio #${id_db}` : "Desconocido";
+
+        async function iniciarVisor(id_db) {
+            if (!id_db) {
+                document.getElementById('ui-hallazgos').innerText = "Error: Falta ID del estudio.";
+                document.getElementById('ui-hallazgos').style.color = 'red';
+                return;
+            }
+
+            cornerstoneWADOImageLoader.external.cornerstone = cornerstone;
+            cornerstoneWADOImageLoader.external.dicomParser = dicomParser;
+            const element = document.getElementById('dicomImage');
+            cornerstone.enable(element);
+
+            // 1. Cargar imagen en bruto (Usando el id de la base de datos)
+            const imageId = `wadouri:http://localhost:8000/api/dicom/${id_db}`;
+            try {
+                const image = await cornerstone.loadImage(imageId);
+                cornerstone.displayImage(element, image);
+            } catch (error) {
+                console.error("Error al cargar la imagen:", error);
+                document.getElementById('ui-hallazgos').innerText = "Error al cargar DICOM.";
+                document.getElementById('ui-hallazgos').style.color = 'red';
+                return;
+            }
+
+            // 2. Extracción de Metadatos Clínicos (Usando el id de la base de datos)
+            try {
+                const respMeta = await fetch(`http://localhost:8000/api/metadata/${id_db}`);
+                const dataMeta = await respMeta.json();
+                
+                if (dataMeta.estado === 'exito' && dataMeta.window_center !== null && dataMeta.window_width !== null) {
+                    let viewport = cornerstone.getViewport(element);
+                    viewport.voi.windowCenter = dataMeta.window_center;
+                    viewport.voi.windowWidth = dataMeta.window_width;
+                    cornerstone.setViewport(element, viewport);
+                    document.getElementById('top-left').innerText = "Calibración Nativa Activada";
+                } else {
+                    document.getElementById('top-left').innerText = "Modalidad: CR";
+                }
+            } catch(e) {
+                document.getElementById('top-left').innerText = "Modalidad: CR";
+            }
+
+            // 3. Obtener coordenadas de IA y dibujar (Usando el id de la base de datos)
+            try {
+                const respCoord = await fetch(`http://localhost:8000/api/coordenadas/${id_db}`);
+                const dataCoord = await respCoord.json();
+
+                if (dataCoord.estado === 'exito' && dataCoord.coordenadas.length > 0) {
+                    document.getElementById('ui-hallazgos').innerText = `${dataCoord.coordenadas.length} opacidades marcadas`;
+                    document.getElementById('ui-hallazgos').style.color = '#ff5252';
+                    
+                    let mostrarCajas = true;
+                    const btnToggle = document.getElementById('btnToggleCajas');
+                    btnToggle.style.display = 'inline-block';
+                    btnToggle.onclick = () => { 
+                        mostrarCajas = !mostrarCajas; 
+                        btnToggle.innerText = mostrarCajas ? "Ocultar IA" : "Mostrar IA"; 
+                        cornerstone.updateImage(element); 
+                    };
+
+                    element.addEventListener('cornerstoneimagerendered', function(e) {
+                        if (!mostrarCajas) return;
+                        const context = e.detail.canvasContext;
+                        
+                        context.save();
+                        context.setTransform(1, 0, 0, 1, 0, 0);
+                        
+                        dataCoord.coordenadas.forEach(h => {
+                            const tl = cornerstone.pixelToCanvas(element, {x: h.coordenadas.x1, y: h.coordenadas.y1});
+                            const br = cornerstone.pixelToCanvas(element, {x: h.coordenadas.x2, y: h.coordenadas.y2});
+                            
+                            context.beginPath();
+                            context.strokeStyle = '#ff5252';
+                            context.lineWidth = 3;
+                            context.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                            
+                            context.fillStyle = '#fffb00';
+                            context.font = "bold 16px Arial";
+                            context.fillText(`${h.fiabilidad}%`, tl.x, tl.y - 5);
+                        });
+                        
+                        context.restore();
+                    });
+                    
+                    cornerstone.updateImage(element);
+                    
+                } else {
+                    document.getElementById('ui-hallazgos').innerText = "Sin hallazgos (Normal)";
+                    document.getElementById('ui-hallazgos').style.color = '#4caf50';
+                }
+            } catch (error) {
+                console.error("Error al cargar coordenadas:", error);
+            }
+            
+            // 4. Activar panel de control avanzado de hardware
+            activarControlesMouse(element);
+
+            // 5. Imprimir valores iniciales
+            let initViewport = cornerstone.getViewport(element);
+            document.getElementById('bottom-left').innerText = `W: ${Math.round(initViewport.voi.windowWidth)} / L: ${Math.round(initViewport.voi.windowCenter)}`;
+
+            // 6. Lógica de los botones de la barra superior
+            document.getElementById('btnReset').addEventListener('click', () => {
+                cornerstone.reset(element);
+                let vp = cornerstone.getViewport(element);
+                document.getElementById('bottom-left').innerText = `W: ${Math.round(vp.voi.windowWidth)} / L: ${Math.round(vp.voi.windowCenter)}`;
+            });
+
+            document.getElementById('btnInvertir').addEventListener('click', () => {
+                let vp = cornerstone.getViewport(element);
+                vp.invert = !vp.invert; 
+                cornerstone.setViewport(element, vp);
+            });
+        }
+
+        // CONTROLADOR UNIFICADO DE PERIFÉRICOS (MOUSE)
+        function activarControlesMouse(element) {
+            let isLeftDragging = false;
+            let isRightDragging = false;
+            let lastX = 0; let lastY = 0;
+
+            element.addEventListener('contextmenu', e => e.preventDefault());
+
+            element.addEventListener('mousedown', (e) => {
+                if(e.button === 0) { isLeftDragging = true; lastX = e.pageX; lastY = e.pageY; } 
+                if(e.button === 2) { isRightDragging = true; lastX = e.pageX; lastY = e.pageY; } 
+            });
+
+            document.addEventListener('mouseup', (e) => {
+                if(e.button === 0) isLeftDragging = false;
+                if(e.button === 2) isRightDragging = false;
+            });
+
+            element.addEventListener('mousemove', (e) => {
+                let viewport = cornerstone.getViewport(element);
+                
+                if(isLeftDragging) {
+                    viewport.voi.windowWidth += (e.pageX - lastX) * 2 / viewport.scale;
+                    viewport.voi.windowCenter += (e.pageY - lastY) * 2 / viewport.scale;
+                    cornerstone.setViewport(element, viewport);
+                    document.getElementById('bottom-left').innerText = `W: ${Math.round(viewport.voi.windowWidth)} / L: ${Math.round(viewport.voi.windowCenter)}`;
+                }
+                
+                if(isRightDragging) {
+                    viewport.translation.x += (e.pageX - lastX) / viewport.scale;
+                    viewport.translation.y += (e.pageY - lastY) / viewport.scale;
+                    cornerstone.setViewport(element, viewport);
+                }
+                lastX = e.pageX; lastY = e.pageY;
+            });
+
+            element.addEventListener('wheel', (e) => {
+                let viewport = cornerstone.getViewport(element);
+                if (e.deltaY < 0) {
+                    viewport.scale += 0.1; 
+                } else {
+                    viewport.scale -= 0.1; 
+                }
+                
+                if (viewport.scale < 0.1) viewport.scale = 0.1;
+                
+                cornerstone.setViewport(element, viewport);
+                e.preventDefault();
+            });
+        }
+
+        iniciarVisor(id_db);
+    </script>
+</body>
+</html>

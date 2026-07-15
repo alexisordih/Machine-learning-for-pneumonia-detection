@@ -1,0 +1,16 @@
+﻿# ==========================================================
+# ARCHIVO DE CONFIGURACIÓN DEL NODO DICOM PORTABLE
+# ==========================================================
+# Modifica los valores después del signo '=' según la red del hospital.
+# Mantén los nombres de las variables intactos y sin espacios adicionales.
+
+# 1. AE_TITLE: Nombre de identificación de tu sistema (Máx. 16 caracteres, sin espacios)
+AE_TITLE=TRIAJE_IA
+
+# 2. PUERTO: Puerto de red por el que escuchará tu servidor de red DICOM (Estándar: 104, 11112, 4242)
+PUERTO=11112
+
+# 3. IP_ESCUCHA: Dirección IP local de la computadora. 
+# NOTA: Si usas '0.0.0.0', el sistema escuchará automáticamente por cualquier tarjeta de red activa en la PC.
+IP_ESCUCHA=0.0.0.0
+222

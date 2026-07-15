@@ -1,0 +1,29 @@
+1. Have Visual Studio Code Portable installed or downloaded (recommended to maintain portability on the USB drive).
+
+2. Have Python 3.9 or higher installed on the operating system, with the "Add Python to PATH" option enabled during installation.
+
+Install the following libraries:
+
+fastapi
+
+uvicorn
+
+ultralytics
+
+pydicom
+
+pynetdicom
+
+Pillow
+
+numpy
+
+pydantic
+
+python-multipart
+
+3.Network and Port Requirements
+
+Port 8000 (TCP): Used by the FastAPI/Uvicorn web server to deploy the graphical user interface (PACS Viewer and Worklist).
+
+Port 11112 (TCP): Used by the SCP node (pynetdicom) for receiving radiological images. It is the international standard for C-STORE transmissions from biomedical equipment.
